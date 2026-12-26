@@ -1,0 +1,50 @@
+import { Schema, model, type InferSchemaType } from "mongoose";
+
+export const ORDER_STATUSES = [
+  "pending",
+  "confirmed",
+  "shipped",
+  "delivered",
+  "cancelled",
+  "refunded",
+] as const;
+
+export const PAYMENT_STATUSES = ["unpaid", "paid", "failed", "refunded"] as const;
+
+/**
+ * Purchase orders placed by buyers.
+ * Order status (logistics) and paymentStatus (money) are tracked separately.
+ */
+const orderSchema = new Schema(
+  {
+    buyerId: { type: Schema.Types.ObjectId, ref: "User", required: true, index: true },
+    sellerId: { type: Schema.Types.ObjectId, ref: "User", required: true, index: true },
+    listingId: { type: Schema.Types.ObjectId, ref: "Listing", required: true, index: true },
+    amount: { type: Number, required: true, min: 0 }, // always copied server-side from listing.price
+    status: {
+      type: String,
+      enum: ORDER_STATUSES,
+      default: "pending",
+      index: true,
+    },
+    paymentStatus: {
+      type: String,
+      enum: PAYMENT_STATUSES,
+      default: "unpaid",
+      index: true,
+    },
+    shippingAddress: { type: String, required: true, trim: true },
+  },
+  {
+    timestamps: true,
+    versionKey: false,
+  },
+);
+
+orderSchema.index({ createdAt: -1 });
+orderSchema.index({ buyerId: 1, createdAt: -1 });
+orderSchema.index({ sellerId: 1, createdAt: -1 });
+
+export type OrderDocument = InferSchemaType<typeof orderSchema>;
+
+export const Order = model("Order", orderSchema);
