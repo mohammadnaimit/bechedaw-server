@@ -41,11 +41,23 @@ export const createCheckoutSession = asyncHandler(async (req: Request, res: Resp
     transactionId: { $regex: "^cs_" },
   }).sort({ createdAt: -1 });
 
+  const ordersReturnUrl = `${env.CLIENT_URL}/dashboard/user/orders`;
+
   if (existingPayment) {
     try {
       const session = await stripe.checkout.sessions.retrieve(existingPayment.transactionId);
       if (session.status === "open" && session.url) {
-        return res.json({ success: true, url: session.url, sessionId: session.id });
+        // Stripe bakes the return URLs into the session at creation time. If
+        // CLIENT_URL changed since then (e.g. another local port or a new
+        // deploy domain), "Back" on the Stripe page would send the buyer to
+        // the wrong origin — expire that session and create a fresh one.
+        const urlsMatch =
+          (session.success_url ?? "").startsWith(ordersReturnUrl) &&
+          (session.cancel_url ?? "").startsWith(ordersReturnUrl);
+        if (urlsMatch) {
+          return res.json({ success: true, url: session.url, sessionId: session.id });
+        }
+        await stripe.checkout.sessions.expire(session.id).catch(() => undefined);
       }
     } catch {
       // Stale session — fall through and create a fresh one.
@@ -70,8 +82,8 @@ export const createCheckoutSession = asyncHandler(async (req: Request, res: Resp
       },
     ],
     metadata: { orderId: String(order._id), userId: req.user!.id },
-    success_url: `${env.CLIENT_URL}/dashboard/user/orders?payment=success&order=${order._id}`,
-    cancel_url: `${env.CLIENT_URL}/dashboard/user/orders?payment=cancelled&order=${order._id}`,
+    success_url: `${ordersReturnUrl}?payment=success&order=${order._id}`,
+    cancel_url: `${ordersReturnUrl}?payment=cancelled&order=${order._id}`,
   });
 
   // Track the attempt as a pending payment record (transactionId = session id).
