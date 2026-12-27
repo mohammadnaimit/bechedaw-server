@@ -1,11 +1,13 @@
 import { toNodeHandler } from "better-auth/node";
 import cors from "cors";
 import express from "express";
+import path from "node:path";
 import env from "./config/env.js";
 import { auth } from "./lib/auth.js";
 import { errorHandler, notFoundHandler } from "./middlewares/error.middleware.js";
 import categoryRouter from "./modules/category/category.route.js";
 import listingRouter from "./modules/listing/listing.route.js";
+import sellerApplicationRouter from "./modules/seller-application/sellerApplication.route.js";
 import userRouter from "./modules/user/user.route.js";
 
 const app = express();
@@ -61,6 +63,10 @@ app.get("/api/health", (_req, res) => {
 app.use("/api/users", userRouter);
 app.use("/api/categories", categoryRouter);
 app.use("/api/listings", listingRouter);
+app.use("/api/seller-applications", sellerApplicationRouter);
+
+// Uploaded seller documents (NID etc.) — local disk storage
+app.use("/uploads", express.static(path.join(process.cwd(), "uploads"), { maxAge: "7d" }));
 
 // 404 + error handling
 app.use(notFoundHandler);
