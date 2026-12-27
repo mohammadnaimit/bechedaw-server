@@ -5,6 +5,7 @@ import path from "node:path";
 import env from "./config/env.js";
 import { auth } from "./lib/auth.js";
 import { errorHandler, notFoundHandler } from "./middlewares/error.middleware.js";
+import aiRouter from "./modules/ai/ai.route.js";
 import analyticsRouter from "./modules/analytics/analytics.route.js";
 import categoryRouter from "./modules/category/category.route.js";
 import listingRouter from "./modules/listing/listing.route.js";
@@ -17,6 +18,10 @@ import sellerApplicationRouter from "./modules/seller-application/sellerApplicat
 import userRouter from "./modules/user/user.route.js";
 
 const app = express();
+
+// Behind Render's proxy req.ip must read the client address from
+// X-Forwarded-For (used by the AI assistant rate limiter).
+app.set("trust proxy", 1);
 
 // CORS — allow the Next.js client in development and production
 const clientOrigins = [
@@ -83,6 +88,7 @@ app.use("/api/payments", paymentRouter);
 app.use("/api/reviews", reviewRouter);
 app.use("/api/notifications", notificationRouter);
 app.use("/api/analytics", analyticsRouter);
+app.use("/api/ai", aiRouter);
 
 // Uploaded seller documents (NID etc.) — local disk storage
 app.use("/uploads", express.static(path.join(process.cwd(), "uploads"), { maxAge: "7d" }));
