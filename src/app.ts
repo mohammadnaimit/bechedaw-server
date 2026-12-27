@@ -5,6 +5,7 @@ import path from "node:path";
 import env from "./config/env.js";
 import { auth } from "./lib/auth.js";
 import { errorHandler, notFoundHandler } from "./middlewares/error.middleware.js";
+import analyticsRouter from "./modules/analytics/analytics.route.js";
 import categoryRouter from "./modules/category/category.route.js";
 import listingRouter from "./modules/listing/listing.route.js";
 import notificationRouter from "./modules/notification/notification.route.js";
@@ -81,6 +82,7 @@ app.use("/api/orders", orderRouter);
 app.use("/api/payments", paymentRouter);
 app.use("/api/reviews", reviewRouter);
 app.use("/api/notifications", notificationRouter);
+app.use("/api/analytics", analyticsRouter);
 
 // Uploaded seller documents (NID etc.) — local disk storage
 app.use("/uploads", express.static(path.join(process.cwd(), "uploads"), { maxAge: "7d" }));
