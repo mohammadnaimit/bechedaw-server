@@ -21,6 +21,15 @@ const orderSchema = new Schema(
     sellerId: { type: Schema.Types.ObjectId, ref: "User", required: true, index: true },
     listingId: { type: Schema.Types.ObjectId, ref: "Listing", required: true, index: true },
     amount: { type: Number, required: true, min: 0 }, // always copied server-side from listing.price
+    /**
+     * Snapshot of the listing at purchase time. Keeps order history intact
+     * even when the seller later deletes the listing (doc requirement:
+     * "Deleting a listing with existing orders must not affect historical
+     * records").
+     */
+    listingTitle: { type: String, default: "" },
+    listingImage: { type: String, default: "" },
+    listingPrice: { type: Number, default: 0 },
     status: {
       type: String,
       enum: ORDER_STATUSES,

@@ -4,6 +4,8 @@ import express from "express";
 import env from "./config/env.js";
 import { auth } from "./lib/auth.js";
 import { errorHandler, notFoundHandler } from "./middlewares/error.middleware.js";
+import categoryRouter from "./modules/category/category.route.js";
+import listingRouter from "./modules/listing/listing.route.js";
 import userRouter from "./modules/user/user.route.js";
 
 const app = express();
@@ -57,6 +59,8 @@ app.get("/api/health", (_req, res) => {
 
 // Feature modules
 app.use("/api/users", userRouter);
+app.use("/api/categories", categoryRouter);
+app.use("/api/listings", listingRouter);
 
 // 404 + error handling
 app.use(notFoundHandler);

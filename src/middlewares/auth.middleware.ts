@@ -126,3 +126,18 @@ export function requireApprovedSeller(req: Request, _res: Response, next: NextFu
   }
   next();
 }
+
+/**
+ * Allows approved sellers AND admins (admins moderate listings — e.g.
+ * "Remove inappropriate listings" — so they need the same write access).
+ */
+export function requireSellerOrAdmin(req: Request, _res: Response, next: NextFunction) {
+  if (!req.user) return next(ApiError.unauthorized());
+  if (req.user.role === "admin") return next();
+  if (req.user.role !== "seller" || req.user.sellerStatus !== "approved") {
+    return next(
+      ApiError.forbidden("Your seller account must be approved by an administrator first."),
+    );
+  }
+  next();
+}

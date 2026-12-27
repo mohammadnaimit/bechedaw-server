@@ -1,11 +1,15 @@
 import { connectDB, disconnectDB } from "./config/db.js";
 import env from "./config/env.js";
+import { seedDatabase } from "./config/seed.js";
 
 async function bootstrap() {
   try {
     // The BetterAuth instance needs an open connection, therefore the Express
     // app is imported lazily after the database is ready.
     await connectDB();
+
+    // Idempotent startup seed: categories + README test accounts.
+    await seedDatabase();
 
     const { default: app } = await import("./app.js");
 
@@ -32,3 +36,4 @@ async function bootstrap() {
 }
 
 void bootstrap();
+
