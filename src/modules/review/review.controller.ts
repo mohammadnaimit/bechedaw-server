@@ -146,6 +146,22 @@ export const getListingReviews = asyncHandler(async (req: Request, res: Response
   res.json({ success: true, reviews });
 });
 
+/**
+ * GET /api/reviews/featured — public testimonials for the home page.
+ * Recent 4–5 star reviews that include a written comment.
+ */
+export const getFeaturedReviews = asyncHandler(async (_req: Request, res: Response) => {
+  const reviews = await Review.find({ rating: { $gte: 4 }, comment: { $ne: "" } })
+    .sort({ createdAt: -1 })
+    .limit(6)
+    .populate("reviewerId", "name image address")
+    .populate("listingId", "title images")
+    .populate("sellerId", "name businessName")
+    .lean();
+
+  res.json({ success: true, reviews });
+});
+
 /** GET /api/reviews — admin moderation list. */
 export const getAllReviews = asyncHandler(async (req: Request, res: Response) => {
   const reviews = await Review.find()

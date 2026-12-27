@@ -4,6 +4,7 @@ import {
   createReview,
   deleteReview,
   getAllReviews,
+  getFeaturedReviews,
   getListingReviews,
   getMyReviews,
   getSellerReviews,
@@ -14,6 +15,7 @@ const router = Router();
 // Static paths before parameterised ones
 router.get("/", authenticate, authorize("admin"), getAllReviews);
 router.get("/mine", authenticate, getMyReviews);
+router.get("/featured", getFeaturedReviews);
 router.get("/seller/:sellerId", getSellerReviews);
 router.get("/listing/:listingId", getListingReviews);
 
