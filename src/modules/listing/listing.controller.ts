@@ -321,6 +321,7 @@ export const moderateListing = asyncHandler(async (req: Request, res: Response) 
     .object({
       status: z.enum(["approved", "rejected"]).optional(),
       isFeatured: z.boolean().optional(),
+      reason: z.string().trim().max(500).optional(),
     })
     .safeParse(req.body);
 
@@ -342,7 +343,7 @@ export const moderateListing = asyncHandler(async (req: Request, res: Response) 
       title: approved ? "Listing approved" : "Listing needs work",
       message: approved
         ? `Your listing "${listing.title}" is now live on the marketplace.`
-        : `Your listing "${listing.title}" was rejected. Please review the feedback and update it.`,
+        : `Your listing "${listing.title}" was rejected.${body.data.reason ? ` Reason: ${body.data.reason}` : " Please review the feedback and update it."}`,
       link: "/dashboard/seller/listings",
     });
   }
