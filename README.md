@@ -17,9 +17,9 @@ Seeded automatically and idempotently at startup (existing records are never ove
 
 | Role | Email | Password | What they can do |
 |---|---|---|---|
-| **Admin** | `admin@bechedaw.com` | `Admin@1234` | Moderation queue (approve / reject / feature listings), seller applications, user management (search, ban/unban), categories, all orders & payments, platform analytics |
-| **Seller** | `seller@bechedaw.com` | `Seller@1234` | Pre-approved seller with live listings: create / edit / delete listings, sales & revenue analytics, mark orders shipped / delivered |
-| **Buyer** | `buyer@bechedaw.com` | `Buyer@1234` | Browse & search, Buy Now → Stripe Checkout, My Orders (pay, cancel, confirm delivery, review), profile, become-a-seller |
+| **Admin** | `admin@bechedaw.com` | `Admin@1234` | Moderation queue (approve / reject / feature listings), seller accounts & applications, user management (details, promote to seller, approve/reject sellers, ban/unban), categories, all orders (search, date range, timeline) & payments, review moderation, platform analytics |
+| **Seller** | `seller@bechedaw.com` | `Seller@1234` | Pre-approved seller with live listings: create / edit / delete listings, sales & revenue analytics, mark orders shipped / delivered, business profile, purchases |
+| **Buyer** | `buyer@bechedaw.com` | `Buyer@1234` | Browse & search, wishlist, Buy Now → Stripe Checkout, My Orders + order details (pay, cancel, confirm delivery, review, printable receipt), profile, become-a-seller |
 
 Stripe **test card**: `4242 4242 4242 4242`, any future expiry date, any CVC and postal code. Use Stripe **test mode** keys for local/dev and test deployments.
 
@@ -40,17 +40,27 @@ Stripe **test card**: `4242 4242 4242 4242`, any future expiry date, any CVC and
 - Stripe webhook (`checkout.session.completed`) is the only source of payment truth: raw-body signature verification → payment `paid`, order `confirmed` / `paid`, listing `sold`, buyer + seller notified.
 - **No duplicate payments:** early returns for already-paid orders plus a unique partial index on `(orderId, status: "paid")` make duplicate webhook deliveries a no-op. Re-opening checkout for a pending order reuses the existing open Stripe session.
 - Order lifecycle: `pending → confirmed → shipped → delivered`; buyers may cancel only while pending & unpaid; admin can refund a paid order (order + payment record marked `refunded`).
+- Every order carries a `statusHistory` timeline (`{ status, at, by }`): `pending` on creation, `confirmed` when the Stripe webhook finalizes payment, and one entry for every later status change with the actor (`buyer`, `seller`, `admin`, `stripe`).
+- `GET /api/orders/:id` returns `{ order, payments, review }` so one request powers the buyer order details page, the receipt and the admin order dialog.
+- Admin `GET /api/orders` supports `?q=` (order id, listing title, buyer/seller name or email), `?from=` and `?to=` (date range) in addition to `status` and `paymentStatus`.
 - Success / cancel URLs return to `/dashboard/user/orders?payment=success|cancelled&order=<id>` on the client.
+
+### Wishlist (save for later)
+- `GET /api/users/me/wishlist` returns the saved listings (newest saved first); `POST /api/users/me/wishlist/:listingId` toggles a listing and responds `{ wishlisted, wishlist }`.
+- The signed-in user object (`GET /api/users/me`) includes `wishlist: string[]` so the client can draw filled hearts instantly.
 
 ### Reviews
 - One review per **delivered & paid** order (1–5 stars + optional comment). Reviews are blocked before delivery and duplicates are rejected by a unique index.
 - Public seller rating summary computed with MongoDB aggregation (`$avg`, star breakdown) and shown on listing pages and the seller dashboard.
+- `GET /api/reviews/featured` returns recent 4–5 star reviews with a comment (populated reviewer, listing and seller) for the home-page testimonials; `GET /api/reviews/mine` lists the signed-in buyer's reviews.
+- Admins can list all reviews and delete abusive ones (`GET /api/reviews`, `DELETE /api/reviews/:id`).
 
 ### Dashboards & analytics (Challenge 4)
-- **Buyer:** order stats, My Orders (pay / cancel / confirm delivery / review), profile settings, become-a-seller application with NID/document upload.
-- **Seller:** revenue, orders and listings KPIs, monthly revenue chart, top listings, recent orders, My Listings, Sales Orders.
-- **Admin:** platform KPIs, moderation queue, seller applications, users (search, ban/unban), categories, all orders & payments.
-- All analytics come from MongoDB **aggregation pipelines** (`$facet`, `$group`, `$lookup`, `$avg`, `$sum`) in `src/modules/analytics`.
+- **Buyer:** order stats, wishlist count, recent orders, recent reviews, My Orders + order details, printable receipt data, profile settings, become-a-seller application with NID/document upload.
+- **Seller:** revenue, orders and listings KPIs, monthly revenue chart, top listings, recent orders, My Listings, Sales Orders, Business Profile.
+- **Admin:** platform KPIs, moderation queue, seller accounts and buyer applications, users (search, filters, details, promote to seller, approve/reject, ban/unban), categories, all orders (search + date range + details), payment transactions and reviews.
+- Admin user management extras: `GET /api/users?role=&sellerStatus=&banned=&q=`, `GET /api/users/:id` (account + buyer orders + seller listings, sales, revenue, rating and recent orders) and `PATCH /api/users/:id/seller-status` (`{ decision: "approved" | "rejected", reason? }`) which both promotes buyers and approves/rejects pending seller-role accounts.
+- All analytics come from MongoDB **aggregation pipelines** (`$facet`, `$group`, `$lookup`, `$avg`, `$sum`) in `src/modules/analytics`. Admin analytics additionally returns `listingStats` (total/active/pending/sold/rejected), `listingTrend` (new + still-pending listings per month) and `applicationStats` (pending/approved/rejected totals + monthly trend); user analytics adds `kpis.wishlistCount` and `recentReviews`.
 
 ### Notifications
 - In-app notifications for listing approval/rejection, seller application decisions, new orders, payment success, order status changes, new reviews and account bans.
@@ -120,7 +130,7 @@ server/
 | `users` (`user`) | User | Profile, role, `sellerStatus`, business info, `isBanned`, `wishlist` |
 | `categories` | Category | 6 default categories + admin-managed ones, `isActive` |
 | `listings` | Listing | Title, description, images, price, category, condition, location, status, `isFeatured`, views |
-| `orders` | Order | Buyer, seller, listing, amount, status, paymentStatus, shippingAddress |
+| `orders` | Order | Buyer, seller, listing, amount, status, paymentStatus, shippingAddress, `statusHistory` timeline |
 | `payments` | Payment | Order, unique `transactionId`, amount, method, status, `gatewayResponse` |
 | `reviews` | Review | One per delivered order: rating 1–5, comment, listing, seller |
 | `sellerapplications` | SellerApplication | Business details + uploaded NID document, status, admin note |
@@ -214,9 +224,13 @@ If the client runs on a port other than 3000, set `CLIENT_URL=http://localhost:3
 | | `POST /api/auth/sign-out` | user | End the BetterAuth session |
 | | `GET /api/auth/get-session` | cookie | Current BetterAuth session |
 | | `GET /api/auth/token` | cookie | HS256 API JWT for `Authorization: Bearer` |
-| Users | `GET /api/users/me` | auth | Current profile |
-| | `PATCH /api/users/me` | auth | Update name / phone / address / business info |
-| | `GET /api/users` | admin | Search / filter users (role, banned, q) |
+| Users | `GET /api/users/me` | auth | Current profile (includes `wishlist: string[]`) |
+| | `PATCH /api/users/me` | auth | Update name / phone / address / profile image URL / business info |
+| | `GET /api/users/me/wishlist` | auth | Saved listings (newest saved first) |
+| | `POST /api/users/me/wishlist/:listingId` | auth | Toggle a listing in the wishlist → `{ wishlisted, wishlist }` |
+| | `GET /api/users` | admin | Search / filter users (`q`, `role`, `sellerStatus`, `banned`) |
+| | `GET /api/users/:id` | admin | Account details + buyer orders + seller listings, sales, revenue, rating, recent orders |
+| | `PATCH /api/users/:id/seller-status` | admin | `{ decision: "approved" \| "rejected", reason? }` — promote a buyer or review a pending seller account |
 | | `PATCH /api/users/:id/ban` | admin | Ban or unban a user (self-ban blocked, user notified) |
 | Categories | `GET /api/categories` | public | List active categories (`?withCount=true` adds listing counts) |
 | | `POST /api/categories` · `PATCH/DELETE /api/categories/:id` | admin | Manage categories |
@@ -234,25 +248,26 @@ If the client runs on a port other than 3000, set `CLIENT_URL=http://localhost:3
 | Orders | `POST /api/orders` | auth | Create (or reuse pending) order — amount computed server-side |
 | | `GET /api/orders/mine` | auth | Buyer's orders |
 | | `GET /api/orders/sales` | seller | Seller's sales orders |
-| | `GET /api/orders/:id` | participant / admin | Order detail |
-| | `PATCH /api/orders/:id/status` | auth (role rules) | Buyer: cancel pending · Seller: shipped/delivered · Admin: refund |
-| | `GET /api/orders` | admin | All orders |
+| | `GET /api/orders/:id` | participant / admin | Order detail → `{ order, payments, review }` (order includes `statusHistory`) |
+| | `PATCH /api/orders/:id/status` | auth (role rules) | Buyer: cancel pending / confirm delivered · Seller: shipped/delivered · Admin: ship/deliver/refund/cancel — each change appends to `statusHistory` |
+| | `GET /api/orders` | admin | All orders (`?status=&paymentStatus=&q=&from=&to=`) |
 | Payments | `POST /api/payments/checkout` | auth | `{ orderId }` → `{ url, sessionId }` Stripe Checkout URL (reuses open session) |
 | | `POST /api/payments/webhook` | Stripe signature | Raw-body webhook — `checkout.session.completed` finalizes payment |
 | | `GET /api/payments/order/:orderId` | participant / admin | Payment records for an order |
-| | `GET /api/payments` | admin | All payment records |
+| | `GET /api/payments` | admin | All payment records (`?status=pending\|paid\|failed\|refunded`), order populated |
 | Reviews | `POST /api/reviews` | buyer | One review per delivered & paid order |
 | | `GET /api/reviews/seller/:sellerId` | public | Rating summary + star breakdown + reviews |
 | | `GET /api/reviews/listing/:listingId` | public | Reviews for a listing's seller |
+| | `GET /api/reviews/featured` | public | Recent 4–5 star reviews with a comment (home-page testimonials) |
 | | `GET /api/reviews/mine` | auth | Reviews written by the current user |
 | | `GET /api/reviews` · `DELETE /api/reviews/:id` | admin | Moderate reviews |
 | Notifications | `GET /api/notifications` | auth | Inbox (`?unread=true&page=&limit=`) |
 | | `GET /api/notifications/unread-count` | auth | Unread badge count |
 | | `PATCH /api/notifications/:id/read` · `PATCH /api/notifications/read-all` | auth | Mark one / all as read |
 | | `DELETE /api/notifications/:id` | auth | Delete a notification |
-| Analytics | `GET /api/analytics/admin` | admin | Platform KPIs, revenue trend, top categories/sellers |
+| Analytics | `GET /api/analytics/admin` | admin | Platform KPIs, revenue trend, top categories/sellers, `listingStats`, `listingTrend`, `applicationStats` |
 | | `GET /api/analytics/seller` | seller | Seller KPIs, revenue chart, top listings |
-| | `GET /api/analytics/user` | auth | Buyer KPIs and recent orders |
+| | `GET /api/analytics/user` | auth | Buyer KPIs (incl. `wishlistCount`), recent orders and recent reviews |
 | AI | `POST /api/ai/chat` | public (rate limited) | `{ messages: [{ role, content }] }` → `{ reply, listings }` |
 | Health | `GET /api/health` | public | `{ success: true, status: "ok", uptime, timestamp }` |
 | Uploads | `GET /uploads/:file` | public | Seller application documents (static) |
@@ -362,7 +377,8 @@ Complete this in **Test mode** first, then repeat in **Live mode** when switchin
 - [ ] Bechedaw Assistant recommends only real listings; ask "How does payment work?" for the FAQ answer.
 - [ ] Notification bell shows the unread badge; mark read / mark all read / delete work; `/notifications` inbox loads.
 - [ ] Seller creates a listing → admin approves it in Moderation → seller gets a notification and the listing is public.
-- [ ] Admin analytics charts load (aggregation endpoints).
+- [ ] Admin analytics charts load (aggregation endpoints); Sellers / Users / Orders / Transactions / Reviews admin pages load.
+- [ ] Wishlist heart persists across refresh; a paid order's receipt page prints cleanly (only the receipt sheet).
 - [ ] Browser console shows **no CORS errors** (if one appears, `CLIENT_URL` does not exactly match the browser origin — check scheme, `www`, trailing slash).
 - [ ] No 404/504: API 404s return JSON, never an HTML crash page; Render free instances sleep after idle and can take ~50 s on the first request — for demos use an always-on plan or open `/api/health` shortly before presenting.
 
