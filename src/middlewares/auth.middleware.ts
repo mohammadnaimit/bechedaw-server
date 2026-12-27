@@ -18,6 +18,8 @@ export interface AuthenticatedUser {
   businessName: string;
   businessDescription: string;
   isBanned: boolean;
+  /** IDs of listings the user saved for later. */
+  wishlist: string[];
 }
 
 declare global {
@@ -57,6 +59,7 @@ async function loadUser(userId: string): Promise<AuthenticatedUser> {
     businessName: user.businessName ?? "",
     businessDescription: user.businessDescription ?? "",
     isBanned: user.isBanned ?? false,
+    wishlist: (user.wishlist ?? []).map((id) => String(id)),
   };
 }
 
