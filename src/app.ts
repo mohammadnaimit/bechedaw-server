@@ -2,7 +2,7 @@ import { toNodeHandler } from "better-auth/node";
 import cors from "cors";
 import express from "express";
 import path from "node:path";
-import env from "./config/env.js";
+import { CLIENT_ORIGINS } from "./config/env.js";
 import { auth } from "./lib/auth.js";
 import { errorHandler, notFoundHandler } from "./middlewares/error.middleware.js";
 import aiRouter from "./modules/ai/ai.route.js";
@@ -24,18 +24,10 @@ const app = express();
 app.set("trust proxy", 1);
 
 // CORS — allow the Next.js client in development and production
-const clientOrigins = [
-  env.CLIENT_URL,
-  "http://localhost:3000",
-  "http://127.0.0.1:3000",
-  "http://localhost:3001",
-  "http://localhost:3002",
-  "http://localhost:3003",
-];
-
+// (CLIENT_URL entries plus local dev ports; see config/env.ts).
 app.use(
   cors({
-    origin: clientOrigins,
+    origin: CLIENT_ORIGINS,
     credentials: true,
     methods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
     allowedHeaders: ["Content-Type", "Authorization"],

@@ -4,6 +4,9 @@
   "description": "Backend API for Bechedaw.com - Community Buy & Sell Marketplace",
   "private": true,
   "type": "module",
+  "engines": {
+    "node": ">=22.0.0"
+  },
   "scripts": {
     "dev": "tsx watch src/server.ts",
     "build": "tsc -p tsconfig.json",

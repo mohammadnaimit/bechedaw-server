@@ -4,7 +4,7 @@ import { APIError, createAuthMiddleware } from "better-auth/api";
 import { jwt } from "better-auth/plugins";
 import { SignJWT, type JWTPayload } from "jose";
 import mongoose from "mongoose";
-import env from "../config/env.js";
+import env, { CLIENT_ORIGINS } from "../config/env.js";
 import { User } from "../modules/user/user.model.js";
 
 /** Shared HS256 secret used to sign and verify BetterAuth JWTs. */
@@ -59,18 +59,30 @@ if (!db) {
   throw new Error("MongoDB must be connected before loading the auth module.");
 }
 
+const isCrossSiteHttps =
+  env.NODE_ENV === "production" && env.BETTER_AUTH_URL.startsWith("https://");
+
 export const auth = betterAuth({
   appName: "Bechedaw.com",
   secret: env.BETTER_AUTH_SECRET,
   baseURL: env.BETTER_AUTH_URL,
-  trustedOrigins: [
-    env.CLIENT_URL,
-    "http://localhost:3000",
-    "http://127.0.0.1:3000",
-    "http://localhost:3001",
-    "http://localhost:3002",
-    "http://localhost:3003",
-  ].filter(Boolean),
+  trustedOrigins: CLIENT_ORIGINS,
+
+  /**
+   * In production the client (e.g. Vercel) and this API (e.g. Render) live
+   * on different sites, so the session cookie must be SameSite=None; Secure
+   * to be sent with cross-site fetch() requests. Locally everything runs on
+   * localhost (same site) where the default Lax cookie already works.
+   */
+  advanced: isCrossSiteHttps
+    ? {
+        defaultCookieAttributes: {
+          sameSite: "none",
+          secure: true,
+          httpOnly: true,
+        },
+      }
+    : undefined,
 
   database: mongodbAdapter(db),
 
