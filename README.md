@@ -31,3 +31,9 @@ cp .env.example .env
 | `npm run build` | Compile TypeScript to `dist/` |
 | `npm start` | Run production build |
 | `npm run typecheck` | Type-check without emitting |
+
+## Database
+
+The connection uses the standard `mongodb://` multi-host format instead of
+`mongodb+srv://` because SRV/TXT DNS lookups are blocked on some networks.
+Keep `MONGODB_URI` in `.env` (git-ignored) — never hardcode credentials.

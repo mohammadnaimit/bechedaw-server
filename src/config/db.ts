@@ -8,7 +8,9 @@ export async function connectDB(): Promise<void> {
 
   mongoose.set("strictQuery", true);
 
-  await mongoose.connect(env.MONGODB_URI);
+  await mongoose.connect(env.MONGODB_URI, {
+    serverSelectionTimeoutMS: 15000,
+  });
 
   mongoose.connection.on("error", (err) => {
     console.error("❌ MongoDB connection error:", err.message);
