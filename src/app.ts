@@ -9,9 +9,18 @@ import userRouter from "./modules/user/user.route.js";
 const app = express();
 
 // CORS — allow the Next.js client in development and production
+const clientOrigins = [
+  env.CLIENT_URL,
+  "http://localhost:3000",
+  "http://127.0.0.1:3000",
+  "http://localhost:3001",
+  "http://localhost:3002",
+  "http://localhost:3003",
+];
+
 app.use(
   cors({
-    origin: [env.CLIENT_URL, "http://localhost:3000", "http://127.0.0.1:3000"],
+    origin: clientOrigins,
     credentials: true,
     methods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
     allowedHeaders: ["Content-Type", "Authorization"],

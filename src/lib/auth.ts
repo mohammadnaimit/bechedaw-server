@@ -63,9 +63,14 @@ export const auth = betterAuth({
   appName: "Bechedaw.com",
   secret: env.BETTER_AUTH_SECRET,
   baseURL: env.BETTER_AUTH_URL,
-  trustedOrigins: [env.CLIENT_URL, "http://localhost:3000", "http://127.0.0.1:3000"].filter(
-    Boolean,
-  ),
+  trustedOrigins: [
+    env.CLIENT_URL,
+    "http://localhost:3000",
+    "http://127.0.0.1:3000",
+    "http://localhost:3001",
+    "http://localhost:3002",
+    "http://localhost:3003",
+  ].filter(Boolean),
 
   database: mongodbAdapter(db),
 
