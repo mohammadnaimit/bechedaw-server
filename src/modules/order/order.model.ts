@@ -11,6 +11,16 @@ export const ORDER_STATUSES = [
 
 export const PAYMENT_STATUSES = ["unpaid", "paid", "failed", "refunded"] as const;
 
+/** One entry of the order timeline (pending → confirmed → shipped → delivered …). */
+const statusEventSchema = new Schema(
+  {
+    status: { type: String, enum: ORDER_STATUSES, required: true },
+    at: { type: Date, default: Date.now },
+    by: { type: String, default: "" }, // buyer | seller | admin | stripe
+  },
+  { _id: false },
+);
+
 /**
  * Purchase orders placed by buyers.
  * Order status (logistics) and paymentStatus (money) are tracked separately.
@@ -43,6 +53,8 @@ const orderSchema = new Schema(
       index: true,
     },
     shippingAddress: { type: String, required: true, trim: true },
+    /** Ordered timeline of status changes (older orders may not have it). */
+    statusHistory: { type: [statusEventSchema], default: [] },
   },
   {
     timestamps: true,

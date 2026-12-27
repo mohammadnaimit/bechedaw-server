@@ -6,6 +6,8 @@ import { asyncHandler } from "../../lib/asyncHandler.js";
 import { Notification } from "../notification/notification.model.js";
 import { Listing } from "../listing/listing.model.js";
 import { Payment } from "../payment/payment.model.js";
+import { Review } from "../review/review.model.js";
+import { User } from "../user/user.model.js";
 import { Order, ORDER_STATUSES } from "./order.model.js";
 
 const createOrderSchema = z.object({
@@ -83,6 +85,7 @@ export const createOrder = asyncHandler(async (req: Request, res: Response) => {
     status: "pending",
     paymentStatus: "unpaid",
     shippingAddress,
+    statusHistory: [{ status: "pending", at: new Date(), by: "buyer" }],
   });
 
   await Notification.create({
@@ -134,12 +137,24 @@ export const getSalesOrders = asyncHandler(async (req: Request, res: Response) =
   res.json({ success: true, orders });
 });
 
-/** GET /api/orders — admin: every order, filterable. */
+/** Escapes user input before it goes into a $regex. */
+function escapeRegex(value: string) {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+/**
+ * GET /api/orders — admin: every order.
+ * Filters: ?status=, ?paymentStatus=, ?from=YYYY-MM-DD, ?to=YYYY-MM-DD,
+ * ?q= (order id, listing title, or buyer/seller name or email).
+ */
 export const getAllOrders = asyncHandler(async (req: Request, res: Response) => {
   const filter: Record<string, unknown> = {};
   const status = typeof req.query.status === "string" ? req.query.status.trim() : "";
   const paymentStatus =
     typeof req.query.paymentStatus === "string" ? req.query.paymentStatus.trim() : "";
+  const q = typeof req.query.q === "string" ? req.query.q.trim() : "";
+  const from = typeof req.query.from === "string" ? req.query.from.trim() : "";
+  const to = typeof req.query.to === "string" ? req.query.to.trim() : "";
 
   if (status) {
     if (!ORDER_STATUSES.includes(status as (typeof ORDER_STATUSES)[number])) {
@@ -154,8 +169,42 @@ export const getAllOrders = asyncHandler(async (req: Request, res: Response) => 
     filter.paymentStatus = paymentStatus;
   }
 
+  if (from || to) {
+    const range: Record<string, Date> = {};
+    if (from) {
+      const start = new Date(from);
+      if (Number.isNaN(start.getTime())) throw ApiError.badRequest("Invalid 'from' date.");
+      range.$gte = start;
+    }
+    if (to) {
+      const end = new Date(to);
+      if (Number.isNaN(end.getTime())) throw ApiError.badRequest("Invalid 'to' date.");
+      end.setHours(23, 59, 59, 999);
+      range.$lte = end;
+    }
+    filter.createdAt = range;
+  }
+
+  if (q) {
+    const regex = new RegExp(escapeRegex(q), "i");
+    const or: Record<string, unknown>[] = [{ listingTitle: regex }];
+    if (Types.ObjectId.isValid(q)) or.push({ _id: new Types.ObjectId(q) });
+
+    // "Search by order ID or user": match buyer / seller names and emails.
+    const matchingUsers = await User.find({ $or: [{ name: regex }, { email: regex }] })
+      .select("_id")
+      .limit(50)
+      .lean();
+    if (matchingUsers.length > 0) {
+      const ids = matchingUsers.map((u) => u._id);
+      or.push({ buyerId: { $in: ids } }, { sellerId: { $in: ids } });
+    }
+    filter.$or = or;
+  }
+
   const orders = await Order.find(filter)
     .sort({ createdAt: -1 })
+    .limit(300)
     .populate("buyerId", "name email")
     .populate("sellerId", "name email")
     .lean();
@@ -181,7 +230,13 @@ export const getOrder = asyncHandler(async (req: Request, res: Response) => {
     throw ApiError.forbidden("You do not have access to this order.");
   }
 
-  res.json({ success: true, order });
+  // Payment history + review support the order details page (timeline, receipt).
+  const [payments, review] = await Promise.all([
+    Payment.find({ orderId: order._id }).sort({ createdAt: -1 }).lean(),
+    Review.findOne({ orderId: order._id }).lean(),
+  ]);
+
+  res.json({ success: true, order, payments, review });
 });
 
 /**
@@ -236,6 +291,11 @@ export const updateOrderStatus = asyncHandler(async (req: Request, res: Response
   if (newStatus === "refunded") {
     order.paymentStatus = "refunded";
     await Payment.updateMany({ orderId: order._id, status: "paid" }, { status: "refunded" });
+  }
+
+  if (newStatus !== previousStatus) {
+    const actor = isAdmin ? "admin" : isSeller ? "seller" : "buyer";
+    order.statusHistory.push({ status: newStatus, at: new Date(), by: actor });
   }
 
   await order.save();

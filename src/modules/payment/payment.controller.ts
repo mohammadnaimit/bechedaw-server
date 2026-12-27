@@ -173,6 +173,7 @@ async function finalizePayment(session: Stripe.Checkout.Session, eventId: string
 
   order.paymentStatus = "paid";
   order.status = "confirmed";
+  order.statusHistory.push({ status: "confirmed", at: new Date(), by: "stripe" });
   await order.save();
 
   // Mark the listing sold (single-unit marketplace).

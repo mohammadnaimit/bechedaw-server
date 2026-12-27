@@ -16,7 +16,16 @@ import { User } from "../user/user.model.js";
  * extra pipelines handle trends and leaderboard style breakdowns.
  */
 export const getAdminAnalytics = asyncHandler(async (_req: Request, res: Response) => {
-  const [kpis, revenueByMonth, topCategories, topSellers, recentOrders] = await Promise.all([
+  const [
+    kpis,
+    revenueByMonth,
+    topCategories,
+    topSellers,
+    recentOrders,
+    listingStats,
+    listingTrend,
+    applicationStats,
+  ] = await Promise.all([
     // Single pass over orders with $lookup joins for users/listings/reviews.
     Order.aggregate([
       {
@@ -154,6 +163,89 @@ export const getAdminAnalytics = asyncHandler(async (_req: Request, res: Respons
       .populate("buyerId", "name")
       .populate("sellerId", "name")
       .lean(),
+    // Listing status distribution — one $facet with a conditional count per status.
+    Listing.aggregate([
+      {
+        $facet: {
+          total: [{ $count: "count" }],
+          byStatus: [{ $group: { _id: "$status", count: { $sum: 1 } } }],
+        },
+      },
+      {
+        $project: {
+          _id: 0,
+          total: { $ifNull: [{ $arrayElemAt: ["$total.count", 0] }, 0] },
+          active: {
+            $ifNull: [
+              { $arrayElemAt: [{ $map: { input: { $filter: { input: "$byStatus", cond: { $in: ["$$this._id", ["approved", "active"]] } } }, in: "$$this.count" } }, 0] },
+              0,
+            ],
+          },
+          pending: {
+            $ifNull: [{ $arrayElemAt: [{ $map: { input: { $filter: { input: "$byStatus", cond: { $eq: ["$$this._id", "pending"] } } }, in: "$$this.count" } }, 0] }, 0],
+          },
+          sold: {
+            $ifNull: [{ $arrayElemAt: [{ $map: { input: { $filter: { input: "$byStatus", cond: { $eq: ["$$this._id", "sold"] } } }, in: "$$this.count" } }, 0] }, 0],
+          },
+          rejected: {
+            $ifNull: [{ $arrayElemAt: [{ $map: { input: { $filter: { input: "$byStatus", cond: { $eq: ["$$this._id", "rejected"] } } }, in: "$$this.count" } }, 0] }, 0],
+          },
+        },
+      },
+    ]),
+    // Monthly new-listing trend for the last 6 months.
+    Listing.aggregate([
+      { $match: { createdAt: { $gte: monthsAgo(6) } } },
+      {
+        $group: {
+          _id: { $dateToString: { format: "%Y-%m", date: "$createdAt" } },
+          listings: { $sum: 1 },
+          pending: { $sum: { $cond: [{ $eq: ["$status", "pending"] }, 1, 0] } },
+        },
+      },
+      { $sort: { _id: 1 } },
+      { $project: { _id: 0, month: "$_id", listings: 1, pending: 1 } },
+    ]),
+    // Seller application outcomes: status totals + monthly decision trend.
+    SellerApplication.aggregate([
+      {
+        $facet: {
+          byStatus: [{ $group: { _id: "$status", count: { $sum: 1 } } }],
+          byMonth: [
+            { $match: { createdAt: { $gte: monthsAgo(6) } } },
+            {
+              $group: {
+                _id: { $dateToString: { format: "%Y-%m", date: "$createdAt" } },
+                applications: { $sum: 1 },
+                approved: { $sum: { $cond: [{ $eq: ["$status", "approved"] }, 1, 0] } },
+                rejected: { $sum: { $cond: [{ $eq: ["$status", "rejected"] }, 1, 0] } },
+              },
+            },
+            { $sort: { _id: 1 } },
+          ],
+        },
+      },
+      {
+        $project: {
+          _id: 0,
+          pending: { $ifNull: [{ $arrayElemAt: [{ $map: { input: { $filter: { input: "$byStatus", cond: { $eq: ["$$this._id", "pending"] } } }, in: "$$this.count" } }, 0] }, 0] },
+          approved: { $ifNull: [{ $arrayElemAt: [{ $map: { input: { $filter: { input: "$byStatus", cond: { $eq: ["$$this._id", "approved"] } } }, in: "$$this.count" } }, 0] }, 0] },
+          rejected: { $ifNull: [{ $arrayElemAt: [{ $map: { input: { $filter: { input: "$byStatus", cond: { $eq: ["$$this._id", "rejected"] } } }, in: "$$this.count" } }, 0] }, 0] },
+          byMonth: {
+            $map: {
+              input: "$byMonth",
+              as: "m",
+              in: {
+                month: "$$m._id",
+                applications: "$$m.applications",
+                approved: "$$m.approved",
+                rejected: "$$m.rejected",
+              },
+            },
+          },
+        },
+      },
+    ]),
   ]);
 
   const [totalUsers, totalSellers, pendingSellers, totalListings, pendingListings, totalReviews, avgRatingAgg] =
@@ -186,6 +278,14 @@ export const getAdminAnalytics = asyncHandler(async (_req: Request, res: Respons
     topCategories,
     topSellers,
     recentOrders,
+    listingStats: listingStats[0] ?? { total: 0, active: 0, pending: 0, sold: 0, rejected: 0 },
+    listingTrend,
+    applicationStats: applicationStats[0] ?? {
+      pending: 0,
+      approved: 0,
+      rejected: 0,
+      byMonth: [],
+    },
   });
 });
 
@@ -284,7 +384,7 @@ export const getSellerAnalytics = asyncHandler(async (req: Request, res: Respons
 export const getUserAnalytics = asyncHandler(async (req: Request, res: Response) => {
   const buyerId = new Types.ObjectId(req.user!.id);
 
-  const [orderStats, reviewStats, unread, recentOrders] = await Promise.all([
+  const [orderStats, reviewStats, unread, recentOrders, wishlistAgg, recentReviews] = await Promise.all([
     Order.aggregate([
       { $match: { buyerId } },
       {
@@ -318,6 +418,17 @@ export const getUserAnalytics = asyncHandler(async (req: Request, res: Response)
       .limit(8)
       .populate("sellerId", "name businessName")
       .lean(),
+    // Saved-listings count computed in an aggregation pipeline.
+    User.aggregate([
+      { $match: { _id: buyerId } },
+      { $project: { _id: 0, wishlistCount: { $size: { $ifNull: ["$wishlist", []] } } } },
+    ]),
+    Review.find({ reviewerId: buyerId })
+      .sort({ createdAt: -1 })
+      .limit(5)
+      .populate("listingId", "title images price")
+      .populate("sellerId", "name businessName")
+      .lean(),
   ]);
 
   res.json({
@@ -325,9 +436,11 @@ export const getUserAnalytics = asyncHandler(async (req: Request, res: Response)
     kpis: {
       ...(orderStats[0] ?? { totalOrders: 0, totalSpent: 0, paidOrders: 0, pendingOrders: 0, delivered: 0 }),
       ...(reviewStats[0] ?? { reviewsWritten: 0, averageRating: 0 }),
+      wishlistCount: wishlistAgg[0]?.wishlistCount ?? 0,
       unreadNotifications: unread,
     },
     recentOrders,
+    recentReviews,
   });
 });
 
