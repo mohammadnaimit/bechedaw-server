@@ -7,6 +7,9 @@ import { auth } from "./lib/auth.js";
 import { errorHandler, notFoundHandler } from "./middlewares/error.middleware.js";
 import categoryRouter from "./modules/category/category.route.js";
 import listingRouter from "./modules/listing/listing.route.js";
+import orderRouter from "./modules/order/order.route.js";
+import paymentRouter from "./modules/payment/payment.route.js";
+import { stripeWebhook } from "./modules/payment/payment.controller.js";
 import sellerApplicationRouter from "./modules/seller-application/sellerApplication.route.js";
 import userRouter from "./modules/user/user.route.js";
 
@@ -36,6 +39,14 @@ app.all("/api/auth/*", (req, res, next) => {
   toNodeHandler(auth)(req, res).catch(next);
 });
 
+// Stripe webhook needs the RAW body for signature verification, therefore it
+// must be registered before express.json() parses the payload.
+app.post(
+  "/api/payments/webhook",
+  express.raw({ type: "application/json" }),
+  stripeWebhook,
+);
+
 app.use(express.json({ limit: "2mb" }));
 app.use(express.urlencoded({ extended: true }));
 
@@ -64,6 +75,8 @@ app.use("/api/users", userRouter);
 app.use("/api/categories", categoryRouter);
 app.use("/api/listings", listingRouter);
 app.use("/api/seller-applications", sellerApplicationRouter);
+app.use("/api/orders", orderRouter);
+app.use("/api/payments", paymentRouter);
 
 // Uploaded seller documents (NID etc.) — local disk storage
 app.use("/uploads", express.static(path.join(process.cwd(), "uploads"), { maxAge: "7d" }));
