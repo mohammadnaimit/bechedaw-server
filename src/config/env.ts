@@ -42,11 +42,6 @@ const env = {
   CLOUDINARY_API_KEY: process.env.CLOUDINARY_API_KEY ?? "",
   CLOUDINARY_API_SECRET: process.env.CLOUDINARY_API_SECRET ?? "",
 
-  // Optional Google social login (BetterAuth). The sign-in button is only
-  // shown when both values are present.
-  GOOGLE_CLIENT_ID: process.env.GOOGLE_CLIENT_ID ?? "",
-  GOOGLE_CLIENT_SECRET: process.env.GOOGLE_CLIENT_SECRET ?? "",
-
   // Optional SMTP e-mails (order/payment/listing/application updates).
   // When EMAIL_ENABLED is not "true" or SMTP is unconfigured, outgoing
   // e-mails are skipped with a console note — nothing ever breaks.

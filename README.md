@@ -95,10 +95,6 @@ The script wipes all business data (users, sessions, categories, listings, order
 - `src/lib/email.ts` (nodemailer) e-mails on: order placed (seller), payment success (buyer + seller), listing approved/rejected (seller), seller application approved/rejected (applicant).
 - Skipped silently until `EMAIL_ENABLED=true` **and** `SMTP_*` are filled in; a transport failure is only logged — e-mails can never break a business flow.
 
-### Google sign-in (optional)
-- BetterAuth `socialProviders.google` is registered only when `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` exist in `.env`.
-- `GET /api/config` reports `{ googleLogin, emailLogin }` so the client shows the "Continue with Google" button only when the provider is actually configured.
-
 ### AI shopping assistant (Challenge 1) — "Bechedaw Assistant"
 - Floating chat widget on every page → `POST /api/ai/chat`.
 - Google Gemini via `@google/genai` (default `gemini-3.5-flash-lite`, override with `GEMINI_MODEL`), called **only from the backend** — `GEMINI_API_KEY` never reaches the browser.
@@ -236,7 +232,6 @@ If the client runs on a port other than 3000, set `CLIENT_URL=http://localhost:3
 | `GEMINI_API_KEY` | yes (for AI) | from Google AI Studio | Server-side only |
 | `GEMINI_MODEL` | no | `gemini-3.5-flash-lite` | Gemini model id |
 | `CLOUDINARY_*` | no | — | Reserved; the current upload flow stores files on local disk |
-| `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` | no | — | Optional Google sign-in; leave empty to hide the button ([guide](https://console.cloud.google.com/apis/credentials), redirect URI: `http://localhost:5000/api/auth/callback/google`) |
 | `EMAIL_ENABLED` | no | `false` | Set `true` together with `SMTP_*` to send transactional e-mails |
 | `SMTP_HOST` / `SMTP_PORT` / `SMTP_USER` / `SMTP_PASS` / `EMAIL_FROM` | no | `587` | Gmail: 2-step verification → App Password as `SMTP_PASS`, `SMTP_USER=<your>@gmail.com` |
 
@@ -309,7 +304,6 @@ If the client runs on a port other than 3000, set `CLIENT_URL=http://localhost:3
 | | `POST /api/chat/messages` | participant | Send one message (`{ listingId, buyerId, text }`) |
 | | `GET /api/chat/unread-count` | auth | Total unread messages (navbar badge) |
 | | Socket.IO `message:send` / `conversation:join|leave|read` | JWT handshake | Real-time mirror of the same actions |
-| Config | `GET /api/config` | public | `{ googleLogin, emailLogin }` — which sign-in providers are configured |
 | Analytics | `GET /api/analytics/admin` | admin | Platform KPIs, revenue trend, top categories/sellers, `listingStats`, `listingTrend`, `applicationStats` |
 | | `GET /api/analytics/seller` | seller | Seller KPIs, revenue chart, top listings |
 | | `GET /api/analytics/user` | auth | Buyer KPIs (incl. `wishlistCount`), recent orders and recent reviews |

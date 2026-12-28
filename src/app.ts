@@ -72,16 +72,6 @@ app.get("/api/health", (_req, res) => {
   });
 });
 
-// Which optional sign-in providers are configured (Google login is only
-// offered to the client when OAuth credentials exist).
-app.get("/api/config", (_req, res) => {
-  res.json({
-    success: true,
-    googleLogin: Boolean(env.GOOGLE_CLIENT_ID && env.GOOGLE_CLIENT_SECRET),
-    emailLogin: true,
-  });
-});
-
 // Feature modules
 app.use("/api/users", userRouter);
 app.use("/api/categories", categoryRouter);
