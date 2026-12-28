@@ -49,7 +49,9 @@ export const getCategories = asyncHandler(async (req: Request, res: Response) =>
     },
     {
       $addFields: {
-        listingCount: { $ifNull: [{ $arrayElemAt: ["$listings.count"] }, 0] },
+        // $lookup returns an array; $listings.count is then an array of counts,
+        // so $arrayElemAt needs the index argument (0) as its second operand.
+        listingCount: { $ifNull: [{ $arrayElemAt: ["$listings.count", 0] }, 0] },
       },
     },
     { $project: { listings: 0 } },

@@ -25,6 +25,24 @@ Stripe **test card**: `4242 4242 4242 4242`, any future expiry date, any CVC and
 
 > New listings start as `pending` until an admin approves them in the moderation queue. The seeded seller is already approved.
 
+### Extra demo accounts & clean demo dataset
+
+Beyond the three roles above, the server ships a **full clean demo dataset** (33 listings across every moderation status, 12 orders across every lifecycle state, payments, reviews, notifications, wishlist and seller applications in pending/approved/rejected states) that you can (re)build at any time:
+
+```bash
+npm run seed:demo
+```
+
+The script wipes all business data (users, sessions, categories, listings, orders, payments, reviews, seller applications, notifications — BetterAuth `jwks` signing keys are kept) and writes the dataset back with realistic dates, so every dashboard, chart and status has data. Extra accounts it creates:
+
+| Role | Email | Password | Notes |
+|---|---|---|---|
+| **Approved seller** | `rima@bechedaw.com` | `Seller@1234` | Second approved seller (fashion, furniture, home appliances) — proves multi-seller analytics |
+| **Buyer** | `nusrat@bechedaw.com` | `Buyer@1234` | Second buyer: purchases, reviews, a pending "Become a Seller" application |
+| **Pending seller** | `sabbir@bechedaw.com` | `Seller@1234` | Registered as a seller, waiting for admin approval (cannot create listings yet) |
+| **Rejected applicant** | `farhana@bechedaw.com` | `Buyer@1234` | Buyer whose seller application was rejected with a reason |
+| **Rejected seller** | `kamal@bechedaw.com` | `Seller@1234` | Seller-role registration rejected by the admin |
+
 ---
 
 ## Features
@@ -110,6 +128,7 @@ server/
 │  ├─ config/
 │  │  ├─ env.ts              # typed env + CLIENT_ORIGINS (comma-separated CLIENT_URL)
 │  │  ├─ db.ts               # mongoose connection helpers
+│  │  ├─ demoSeed.ts          # demo dataset wipe + clean seed (npm run seed:demo)
 │  │  └─ seed.ts             # idempotent categories + README test accounts
 │  ├─ lib/                   # ApiError, asyncHandler, auth (BetterAuth), stripe.ts, upload.ts
 │  ├─ middlewares/           # authenticate, authorize, requireApprovedSeller, optionalAuth, error handler
@@ -403,6 +422,7 @@ Complete this in **Test mode** first, then repeat in **Live mode** when switchin
 | `npm run build` | Compile TypeScript to `dist/` |
 | `npm start` | Run the production build (`node dist/server.js`) |
 | `npm run typecheck` | Type-check without emitting |
+| `npm run seed:demo` | Wipe all business data and rebuild the clean demo dataset (see *Test credentials*) |
 
 ---
 
