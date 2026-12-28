@@ -63,6 +63,23 @@ async function loadUser(userId: string): Promise<AuthenticatedUser> {
   };
 }
 
+/**
+ * Verifies a BetterAuth-issued HS256 JWT (raw, no "Bearer" prefix) and loads
+ * the user. Shared by the HTTP middleware and the Socket.IO auth handshake.
+ */
+export async function userFromToken(token: string): Promise<AuthenticatedUser> {
+  let payload: TokenPayload;
+  try {
+    const verified = await jwtVerify(token, jwtSecret, {
+      algorithms: ["HS256"],
+    });
+    payload = verified.payload as TokenPayload;
+  } catch {
+    throw ApiError.unauthorized("Invalid or expired authentication token.");
+  }
+  return loadUser(extractUserId(payload));
+}
+
 /** Verifies the BetterAuth-issued HS256 JWT from the Authorization header. */
 export async function authenticate(req: Request, _res: Response, next: NextFunction) {
   try {
@@ -71,17 +88,7 @@ export async function authenticate(req: Request, _res: Response, next: NextFunct
       throw ApiError.unauthorized("Authentication token is missing.");
     }
 
-    let payload: TokenPayload;
-    try {
-      const verified = await jwtVerify(header.slice(7), jwtSecret, {
-        algorithms: ["HS256"],
-      });
-      payload = verified.payload as TokenPayload;
-    } catch {
-      throw ApiError.unauthorized("Invalid or expired authentication token.");
-    }
-
-    req.user = await loadUser(extractUserId(payload));
+    req.user = await userFromToken(header.slice(7));
     next();
   } catch (error) {
     next(error);
@@ -97,10 +104,7 @@ export async function optionalAuth(req: Request, _res: Response, next: NextFunct
   if (!header?.startsWith("Bearer ")) return next();
 
   try {
-    const verified = await jwtVerify(header.slice(7), jwtSecret, {
-      algorithms: ["HS256"],
-    });
-    req.user = await loadUser(extractUserId(verified.payload as TokenPayload));
+    req.user = await userFromToken(header.slice(7));
   } catch {
     // An invalid token on a public route simply means "anonymous".
     req.user = undefined;

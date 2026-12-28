@@ -10,6 +10,7 @@ export const NOTIFICATION_TYPES = [
   "order_status_changed",
   "review_received",
   "user_banned",
+  "new_message",
   "system",
 ] as const;
 

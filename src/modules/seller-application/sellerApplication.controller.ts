@@ -3,6 +3,7 @@ import { Types } from "mongoose";
 import { z } from "zod";
 import { ApiError } from "../../lib/ApiError.js";
 import { asyncHandler } from "../../lib/asyncHandler.js";
+import { emailUser } from "../../lib/email.js";
 import { Notification } from "../notification/notification.model.js";
 import { User } from "../user/user.model.js";
 import { APPLICATION_STATUSES, SellerApplication } from "./sellerApplication.model.js";
@@ -150,6 +151,16 @@ export const reviewApplication = asyncHandler(async (req: Request, res: Response
         : `Your seller application was rejected: ${rejectionReason}`,
     link: decision === "approved" ? "/dashboard/seller" : "/dashboard/user/become-seller",
   });
+
+  void emailUser(
+    application.userId,
+    decision === "approved"
+      ? "Seller application approved - Bechedaw"
+      : "Seller application rejected - Bechedaw",
+    decision === "approved"
+      ? "Congratulations! You can now create listings from your seller dashboard."
+      : `Your seller application was rejected: ${rejectionReason}`,
+  );
 
   res.json({ success: true, application });
 });

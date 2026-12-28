@@ -3,6 +3,7 @@ import { Types } from "mongoose";
 import { z } from "zod";
 import { ApiError } from "../../lib/ApiError.js";
 import { asyncHandler } from "../../lib/asyncHandler.js";
+import { emailUser } from "../../lib/email.js";
 import { Notification } from "../notification/notification.model.js";
 import { Order } from "../order/order.model.js";
 import { Category } from "../category/category.model.js";
@@ -346,6 +347,14 @@ export const moderateListing = asyncHandler(async (req: Request, res: Response) 
         : `Your listing "${listing.title}" was rejected.${body.data.reason ? ` Reason: ${body.data.reason}` : " Please review the feedback and update it."}`,
       link: "/dashboard/seller/listings",
     });
+
+    void emailUser(
+      listing.sellerId,
+      approved ? "Listing approved - Bechedaw" : "Listing needs work - Bechedaw",
+      approved
+        ? `Your listing "${listing.title}" is now live on the marketplace.`
+        : `Your listing "${listing.title}" was rejected.${body.data.reason ? ` Reason: ${body.data.reason}` : " Please review the feedback and update it."}`,
+    );
   }
 
   res.json({ success: true, listing });

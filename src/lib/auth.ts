@@ -94,6 +94,19 @@ export const auth = betterAuth({
     requireEmailVerification: false,
   },
 
+  // Optional Google sign-in — only registered when credentials exist so the
+  // provider never errors on a fresh setup (see GET /api/config).
+  ...(env.GOOGLE_CLIENT_ID && env.GOOGLE_CLIENT_SECRET
+    ? {
+        socialProviders: {
+          google: {
+            clientId: env.GOOGLE_CLIENT_ID,
+            clientSecret: env.GOOGLE_CLIENT_SECRET,
+          },
+        },
+      }
+    : {}),
+
   user: {
     additionalFields: {
       // Selected by the visitor during registration (buy or sell)

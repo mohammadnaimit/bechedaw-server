@@ -16,6 +16,8 @@ import reviewRouter from "./modules/review/review.route.js";
 import { stripeWebhook } from "./modules/payment/payment.controller.js";
 import sellerApplicationRouter from "./modules/seller-application/sellerApplication.route.js";
 import userRouter from "./modules/user/user.route.js";
+import chatRouter from "./modules/chat/chat.route.js";
+import env from "./config/env.js";
 
 const app = express();
 
@@ -70,6 +72,16 @@ app.get("/api/health", (_req, res) => {
   });
 });
 
+// Which optional sign-in providers are configured (Google login is only
+// offered to the client when OAuth credentials exist).
+app.get("/api/config", (_req, res) => {
+  res.json({
+    success: true,
+    googleLogin: Boolean(env.GOOGLE_CLIENT_ID && env.GOOGLE_CLIENT_SECRET),
+    emailLogin: true,
+  });
+});
+
 // Feature modules
 app.use("/api/users", userRouter);
 app.use("/api/categories", categoryRouter);
@@ -81,6 +93,7 @@ app.use("/api/reviews", reviewRouter);
 app.use("/api/notifications", notificationRouter);
 app.use("/api/analytics", analyticsRouter);
 app.use("/api/ai", aiRouter);
+app.use("/api/chat", chatRouter);
 
 // Uploaded seller documents (NID etc.) — local disk storage
 app.use("/uploads", express.static(path.join(process.cwd(), "uploads"), { maxAge: "7d" }));

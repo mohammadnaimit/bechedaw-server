@@ -3,6 +3,8 @@ import { Types } from "mongoose";
 import { z } from "zod";
 import { ApiError } from "../../lib/ApiError.js";
 import { asyncHandler } from "../../lib/asyncHandler.js";
+import { emailUser } from "../../lib/email.js";
+import env from "../../config/env.js";
 import { Notification } from "../notification/notification.model.js";
 import { Listing } from "../listing/listing.model.js";
 import { Payment } from "../payment/payment.model.js";
@@ -95,6 +97,13 @@ export const createOrder = asyncHandler(async (req: Request, res: Response) => {
     message: `A buyer ordered "${listing.title}" (Tk ${listing.price.toLocaleString()}).`,
     link: "/dashboard/seller/sales",
   });
+
+  // Optional e-mail copy of the order confirmation (skipped when SMTP is off).
+  void emailUser(
+    listing.sellerId,
+    "New order received - Bechedaw",
+    `A buyer ordered "${listing.title}" (Tk ${listing.price.toLocaleString()}).\n\nOpen My Sales to ship it: ${env.CLIENT_URL}/dashboard/seller/sales`,
+  );
 
   res.status(201).json({ success: true, order });
 });

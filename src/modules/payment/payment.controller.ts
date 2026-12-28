@@ -4,6 +4,7 @@ import { ApiError } from "../../lib/ApiError.js";
 import { asyncHandler } from "../../lib/asyncHandler.js";
 import { stripe, STRIPE_CURRENCY } from "../../lib/stripe.js";
 import env from "../../config/env.js";
+import { emailUser } from "../../lib/email.js";
 import { Notification } from "../notification/notification.model.js";
 import { Listing } from "../listing/listing.model.js";
 import { Order } from "../order/order.model.js";
@@ -207,6 +208,18 @@ async function finalizePayment(session: Stripe.Checkout.Session, eventId: string
       link: "/dashboard/user/orders",
     },
   ]);
+
+  // Optional e-mail receipts (skipped when SMTP is not configured).
+  void emailUser(
+    order.buyerId,
+    "Payment successful - Bechedaw",
+    `You paid Tk ${order.amount.toLocaleString()} for "${order.listingTitle}".\n\nYour order is confirmed and the seller has been notified.`,
+  );
+  void emailUser(
+    order.sellerId,
+    "Payment received - Bechedaw",
+    `Payment for "${order.listingTitle}" (Tk ${order.amount.toLocaleString()}) was confirmed. Ship the item!`,
+  );
 }
 
 /* ------------------------------------------------------------------ */
