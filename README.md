@@ -4,6 +4,8 @@ Backend REST API for **Bechedaw.com**, a community buy-and-sell marketplace wher
 
 | | |
 |---|---|
+| **🌐 Live API** | `https://bechedaw-server-cmlm.onrender.com` |
+| **🌐 Live client** | `https://bechedaw-client-eta-ten.vercel.app` |
 | **API repository (this repo)** | `https://github.com/mohammadnaimit/bechedaw-server` |
 | **Client repository (Next.js)** | `https://github.com/mohammadnaimit/bechedaw-client` |
 | **Stack** | TypeScript · Express · MongoDB Atlas · BetterAuth + JWT · Stripe · Google Gemini |
@@ -220,10 +222,10 @@ If the client runs on a port other than 3000, set `CLIENT_URL=http://localhost:3
 |---|---|---|---|
 | `PORT` | no | `5000` (local only) | Render injects `PORT` automatically — do not set it there |
 | `NODE_ENV` | no | `production` on Render | With an https `BETTER_AUTH_URL` enables `SameSite=None; Secure` session cookies |
-| `CLIENT_URL` | **yes** | `https://<client>.vercel.app` | Next.js origin(s). Comma-separated allowed; the **first** entry is used for Stripe redirect links. No trailing slash. Localhost dev ports are always allowed |
+| `CLIENT_URL` | **yes** | `https://bechedaw-client-eta-ten.vercel.app` | Next.js origin(s). Comma-separated allowed; the **first** entry is used for Stripe redirect links. No trailing slash. Localhost dev ports are always allowed |
 | `MONGODB_URI` | **yes** | `mongodb://user:pass@host1,host2,host3/bechedaw?ssl=true&replicaSet=...` | Standard multi-host URI including the database name |
 | `BETTER_AUTH_SECRET` | **yes** | `openssl rand -hex 32` | BetterAuth secret |
-| `BETTER_AUTH_URL` | **yes** | `https://<service>.onrender.com` | Public URL of this API (no trailing slash) |
+| `BETTER_AUTH_URL` | **yes** | `https://bechedaw-server-cmlm.onrender.com` | Public URL of this API (no trailing slash) |
 | `JWT_SECRET` | **yes** | another `openssl rand -hex 32` | HS256 key shared by the BetterAuth JWT plugin and the Express verifier |
 | `JWT_EXPIRES_IN` | no | `7d` | API token lifetime |
 | `STRIPE_SECRET_KEY` | **yes** | `sk_test_...` / `sk_live_...` | Creates Checkout sessions |
@@ -239,9 +241,9 @@ If the client runs on a port other than 3000, set `CLIENT_URL=http://localhost:3
 
 | Variable | Example | Notes |
 |---|---|---|
-| `NEXT_PUBLIC_API_URL` | `https://<service>.onrender.com` | Base URL for every API + BetterAuth call (no trailing slash) |
+| `API_PROXY_TARGET` | `https://bechedaw-server-cmlm.onrender.com` | Server-side Next.js proxy target for `/api`, `/uploads` and `/socket.io` (no trailing slash). The browser only ever talks to its own origin |
 | `NEXT_PUBLIC_APP_NAME` | `Bechedaw.com` | Display name |
-| `NEXT_PUBLIC_APP_URL` | `https://<client>.vercel.app` | Public client URL |
+| `NEXT_PUBLIC_APP_URL` | `https://bechedaw-client-eta-ten.vercel.app` | Public client URL |
 | `NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY` | `pk_test_...` | Publishable key (safe for the browser); keep the same mode as `STRIPE_SECRET_KEY` |
 
 > Only `NEXT_PUBLIC_*` values are exposed to the browser — never put the Gemini, Stripe secret or JWT secrets on the client.
@@ -352,10 +354,10 @@ Environment variables to add (Production values):
 | Key | Value |
 |---|---|
 | `NODE_ENV` | `production` |
-| `CLIENT_URL` | `https://<client>.vercel.app` (no trailing slash; add preview URLs after a comma — the first entry stays the production URL) |
+| `CLIENT_URL` | `https://bechedaw-client-eta-ten.vercel.app` (no trailing slash; add preview URLs after a comma - the first entry stays the production URL) |
 | `MONGODB_URI` | Atlas standard `mongodb://` URI |
 | `BETTER_AUTH_SECRET` | `openssl rand -hex 32` |
-| `BETTER_AUTH_URL` | `https://<service>.onrender.com` (no trailing slash) |
+| `BETTER_AUTH_URL` | `https://bechedaw-server-cmlm.onrender.com` (no trailing slash) |
 | `JWT_SECRET` | a second `openssl rand -hex 32` |
 | `JWT_EXPIRES_IN` | `7d` |
 | `STRIPE_SECRET_KEY` | `sk_test_...` (or `sk_live_...`) |
