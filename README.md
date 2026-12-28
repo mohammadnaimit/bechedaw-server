@@ -367,7 +367,7 @@ Environment variables to add (Production values):
 
 Do **not** set `PORT` — Render injects it and `env.ts` reads `process.env.PORT`.
 
-Verify: open `https://<service>.onrender.com/api/health` → `{"success":true,"status":"ok",...}`.
+Verify: open `https://bechedaw-server-cmlm.onrender.com/api/health` → `{"success":true,"status":"ok",...}`.
 
 Production behaviour built in:
 - With `NODE_ENV=production` and an https `BETTER_AUTH_URL`, the BetterAuth session cookie is automatically `SameSite=None; Secure; HttpOnly`, so the Vercel client on a different site can use the session.
@@ -382,12 +382,12 @@ Production behaviour built in:
 
    | Key | Value |
    |---|---|
-   | `NEXT_PUBLIC_API_URL` | `https://<service>.onrender.com` (no trailing slash) |
+   | `API_PROXY_TARGET` | `https://bechedaw-server-cmlm.onrender.com` (no trailing slash) |
    | `NEXT_PUBLIC_APP_NAME` | `Bechedaw.com` |
-   | `NEXT_PUBLIC_APP_URL` | `https://<client>.vercel.app` |
+   | `NEXT_PUBLIC_APP_URL` | `https://bechedaw-client-eta-ten.vercel.app` |
    | `NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY` | `pk_test_...` (same mode as the server's Stripe key) |
 
-4. Deploy and copy the production domain, e.g. `https://<client>.vercel.app`.
+4. Deploy and copy the production domain (`https://bechedaw-client-eta-ten.vercel.app`).
 5. Back on Render, set `CLIENT_URL` to that exact origin and save (auto-redeploys).
 6. If you later change any `NEXT_PUBLIC_*` variable, redeploy the client (they are embedded at build time).
 
@@ -396,11 +396,11 @@ Production behaviour built in:
 Complete this in **Test mode** first, then repeat in **Live mode** when switching to real payments. Never mix a test secret key with a live webhook secret.
 
 - [ ] Stripe Dashboard → **Developers → Webhooks → Add endpoint**
-- [ ] Endpoint URL: `https://<service>.onrender.com/api/payments/webhook`
+- [ ] Endpoint URL: `https://bechedaw-server-cmlm.onrender.com/api/payments/webhook`
 - [ ] Events to send: **`checkout.session.completed`** (required). Any other events you select are acknowledged with `200 { "received": true }` and ignored.
 - [ ] Create the endpoint, reveal the **Signing secret** (`whsec_...`), then Render → Environment → `STRIPE_WEBHOOK_SECRET` = that value → Save (auto-redeploy).
 - [ ] Confirm the mode matches: Test = `sk_test_...` + test-mode webhook secret; Live = `sk_live_...` + live-mode webhook secret (and `NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY` = `pk_live_...` on Vercel).
-- [ ] Confirm `CLIENT_URL` on Render is the Vercel URL so Checkout returns to `https://<client>.vercel.app/dashboard/user/orders?payment=success&order=<id>` (or `payment=cancelled`).
+- [ ] Confirm `CLIENT_URL` on Render is the Vercel URL so Checkout returns to `https://bechedaw-client-eta-ten.vercel.app/dashboard/user/orders?payment=success&order=<id>` (or `payment=cancelled`).
 - [ ] Make a real test purchase with `4242 4242 4242 4242`; Stripe → Webhooks → your endpoint → recent deliveries should show **200**.
 - [ ] Verify: order `confirmed` / `paid`, exactly **one** `paid` payment record, listing `sold`, buyer + seller notifications appear in the bell.
 - [ ] Resend the same event from the Stripe dashboard → still exactly one paid payment (idempotent) and no duplicate notifications.
@@ -410,7 +410,7 @@ Complete this in **Test mode** first, then repeat in **Live mode** when switchin
 
 ### 5. Post-deployment verification checklist
 
-- [ ] `GET https://<service>.onrender.com/api/health` → `status: "ok"`.
+- [ ] `GET https://bechedaw-server-cmlm.onrender.com/api/health` → `status: "ok"`.
 - [ ] Log in with all three test accounts on the Vercel URL; hard-refresh a dashboard page and stay logged in (cookie + JWT refresh).
 - [ ] Register a new account → browse → search / filter / sort / paginate listings.
 - [ ] Listing detail page shows gallery, seller rating and Buy Now.
