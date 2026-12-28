@@ -10,7 +10,10 @@ services:
     plan: free
     region: singapore
     branch: main
-    buildCommand: npm ci && npm run build
+    # --include=dev: NODE_ENV=production is set as an env var, which would
+    # otherwise make npm skip devDependencies — and the TypeScript build
+    # needs @types/express etc. from them.
+    buildCommand: npm ci --include=dev && npm run build
     startCommand: npm start
     healthCheckPath: /api/health
     autoDeploy: true
