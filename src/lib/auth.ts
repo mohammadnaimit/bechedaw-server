@@ -94,6 +94,24 @@ export const auth = betterAuth({
     requireEmailVerification: false,
   },
 
+  // Account linking: a visitor who already has an email+password account can
+  // sign in with Google using the same address — BetterAuth links the Google
+  // account to the existing user instead of refusing with account_not_linked.
+  // Our users never verify e-mails, so local verification is not required.
+  account: {
+    accountLinking: {
+      enabled: true,
+      trustedProviders: ["google"],
+      requireLocalEmailVerified: false,
+    },
+  },
+
+  // Any auth failure (linking denied, expired state, …) lands on the client's
+  // login page with ?error=<code> instead of BetterAuth's raw error screen.
+  onAPIError: {
+    errorURL: `${env.CLIENT_URL}/login`,
+  },
+
   // Optional Google sign-in — only registered when credentials exist so the
   // provider never errors on a fresh setup (see GET /api/config).
   ...(env.GOOGLE_CLIENT_ID && env.GOOGLE_CLIENT_SECRET
