@@ -27,13 +27,13 @@ Stripe **test card**: `4242 4242 4242 4242`, any future expiry date, any CVC and
 
 ### Extra demo accounts & clean demo dataset
 
-Beyond the three roles above, the server ships a **full clean demo dataset** (33 listings across every moderation status, 12 orders across every lifecycle state, payments, reviews, notifications, wishlist and seller applications in pending/approved/rejected states) that you can (re)build at any time:
+Beyond the three roles above, the server ships a **full clean demo dataset** (33 listings across every moderation status, 12 orders across every lifecycle state, payments, reviews, notifications, two buyer ↔ seller chat threads, wishlist and seller applications in pending/approved/rejected states) that you can (re)build at any time:
 
 ```bash
 npm run seed:demo
 ```
 
-The script wipes all business data (users, sessions, categories, listings, orders, payments, reviews, seller applications, notifications — BetterAuth `jwks` signing keys are kept) and writes the dataset back with realistic dates, so every dashboard, chart and status has data. Extra accounts it creates:
+The script wipes all business data (users, sessions, categories, listings, orders, payments, reviews, seller applications, notifications, messages — BetterAuth `jwks` signing keys are kept) and writes the dataset back with realistic dates, so every dashboard, chart and status has data. **Accounts that are not part of the demo dataset (e.g. your own registration) are captured before the wipe and restored afterwards**, so a reset can never delete your personal login. Extra accounts it creates:
 
 | Role | Email | Password | Notes |
 |---|---|---|---|
@@ -81,8 +81,23 @@ The script wipes all business data (users, sessions, categories, listings, order
 - All analytics come from MongoDB **aggregation pipelines** (`$facet`, `$group`, `$lookup`, `$avg`, `$sum`) in `src/modules/analytics`. Admin analytics additionally returns `listingStats` (total/active/pending/sold/rejected), `listingTrend` (new + still-pending listings per month) and `applicationStats` (pending/approved/rejected totals + monthly trend); user analytics adds `kpis.wishlistCount` and `recentReviews`.
 
 ### Notifications
-- In-app notifications for listing approval/rejection, seller application decisions, new orders, payment success, order status changes, new reviews and account bans.
+- In-app notifications for listing approval/rejection, seller application decisions, new orders, payment success, order status changes, new reviews, account bans and new chat messages.
 - Navbar bell polls `GET /api/notifications/unread-count` every minute (while visible) and on window focus, shows an unread badge, a dropdown with the latest 8 notifications, mark-one / mark-all read and delete. A full inbox lives at `/notifications` on the client.
+
+### Real-time buyer ↔ seller chat (distinction — optional)
+- Every listing page has a "Chat with seller" button; both roles share one inbox at `/dashboard/messages` (conversation list + thread + unread badges in the navbar).
+- Single `messages` collection (`listingId`, `buyerId`, `sellerId`, `senderId`, `text`, `readAt`); one conversation = one `(listingId, buyerId)` pair, seller derived from the listing.
+- **Socket.IO** attached to the same HTTP server/port: clients authenticate the handshake with the same JWT as the REST API, join a personal room (`u_<userId>`) plus a conversation room (`c_<listingId>_<buyerId>`), and receive `message:new`, `conversation:update` and `conversation:read` events live.
+- REST fallbacks for every action: `POST /api/chat/conversations` (open), `GET /api/chat/conversations` (list), `GET|POST /api/chat/messages` (history / send), `GET /api/chat/unread-count`.
+- RBAC: only the buyer and the listing's seller can read or write a thread (others get 403), sellers cannot message themselves, messages are capped at 2000 chars. Every new message also creates a `new_message` in-app notification.
+
+### Transactional e-mails (optional, off by default)
+- `src/lib/email.ts` (nodemailer) e-mails on: order placed (seller), payment success (buyer + seller), listing approved/rejected (seller), seller application approved/rejected (applicant).
+- Skipped silently until `EMAIL_ENABLED=true` **and** `SMTP_*` are filled in; a transport failure is only logged — e-mails can never break a business flow.
+
+### Google sign-in (optional)
+- BetterAuth `socialProviders.google` is registered only when `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` exist in `.env`.
+- `GET /api/config` reports `{ googleLogin, emailLogin }` so the client shows the "Continue with Google" button only when the provider is actually configured.
 
 ### AI shopping assistant (Challenge 1) — "Bechedaw Assistant"
 - Floating chat widget on every page → `POST /api/ai/chat`.
@@ -142,7 +157,7 @@ server/
 └─ uploads/                  # seller NID documents on local disk (git-ignored, auto-created)
 ```
 
-### Collections (8 + BetterAuth)
+### Collections (9 + BetterAuth)
 
 | Collection | Model | Purpose |
 |---|---|---|
@@ -154,6 +169,7 @@ server/
 | `reviews` | Review | One per delivered order: rating 1–5, comment, listing, seller |
 | `sellerapplications` | SellerApplication | Business details + uploaded NID document, status, admin note |
 | `notifications` | Notification | Per-user inbox: type, title, message, `isRead`, deep `link` |
+| `messages` | Message | Buyer ↔ seller chat: listing, buyer, seller, sender, text, `readAt` |
 
 BetterAuth manages its own `account`, `session` and `verification` collections in the same database (the `User` model is shared with BetterAuth).
 
@@ -220,6 +236,9 @@ If the client runs on a port other than 3000, set `CLIENT_URL=http://localhost:3
 | `GEMINI_API_KEY` | yes (for AI) | from Google AI Studio | Server-side only |
 | `GEMINI_MODEL` | no | `gemini-3.5-flash-lite` | Gemini model id |
 | `CLOUDINARY_*` | no | — | Reserved; the current upload flow stores files on local disk |
+| `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` | no | — | Optional Google sign-in; leave empty to hide the button ([guide](https://console.cloud.google.com/apis/credentials), redirect URI: `http://localhost:5000/api/auth/callback/google`) |
+| `EMAIL_ENABLED` | no | `false` | Set `true` together with `SMTP_*` to send transactional e-mails |
+| `SMTP_HOST` / `SMTP_PORT` / `SMTP_USER` / `SMTP_PASS` / `EMAIL_FROM` | no | `587` | Gmail: 2-step verification → App Password as `SMTP_PASS`, `SMTP_USER=<your>@gmail.com` |
 
 ### Client (Next.js repository)
 
@@ -284,6 +303,13 @@ If the client runs on a port other than 3000, set `CLIENT_URL=http://localhost:3
 | | `GET /api/notifications/unread-count` | auth | Unread badge count |
 | | `PATCH /api/notifications/:id/read` · `PATCH /api/notifications/read-all` | auth | Mark one / all as read |
 | | `DELETE /api/notifications/:id` | auth | Delete a notification |
+| Chat | `POST /api/chat/conversations` | auth | Open the conversation about a listing (`{ listingId, buyerId? }`) |
+| | `GET /api/chat/conversations` | auth | Every thread the user takes part in (with unread counts) |
+| | `GET /api/chat/messages?listingId=&buyerId=` | participant | Full history (marks the thread read) |
+| | `POST /api/chat/messages` | participant | Send one message (`{ listingId, buyerId, text }`) |
+| | `GET /api/chat/unread-count` | auth | Total unread messages (navbar badge) |
+| | Socket.IO `message:send` / `conversation:join|leave|read` | JWT handshake | Real-time mirror of the same actions |
+| Config | `GET /api/config` | public | `{ googleLogin, emailLogin }` — which sign-in providers are configured |
 | Analytics | `GET /api/analytics/admin` | admin | Platform KPIs, revenue trend, top categories/sellers, `listingStats`, `listingTrend`, `applicationStats` |
 | | `GET /api/analytics/seller` | seller | Seller KPIs, revenue chart, top listings |
 | | `GET /api/analytics/user` | auth | Buyer KPIs (incl. `wishlistCount`), recent orders and recent reviews |

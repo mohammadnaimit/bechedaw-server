@@ -84,6 +84,7 @@ export const DEMO_COLLECTIONS = [
   "reviews",
   "sellerapplications",
   "notifications",
+  "messages",
 ] as const;
 
 /* ------------------------------------------------------------------ */
@@ -1058,6 +1059,7 @@ export type DemoSeedSummary = {
   reviews: number;
   sellerApplications: number;
   notifications: number;
+  messages: number;
 };
 
 function taka(amount: number): string {
@@ -1068,6 +1070,20 @@ function taka(amount: number): string {
 export async function seedDemoData(): Promise<DemoSeedSummary> {
   const db = mongoose.connection.db;
   if (!db) throw new Error("MongoDB must be connected before running the demo seed.");
+
+  /* 0. Preserve accounts that are NOT part of the demo dataset (e.g. the
+   *    developer's own registration): users, their login credentials and
+   *    sessions survive the reset untouched. */
+  const demoEmails = DEMO_USERS.map((u) => u.email);
+  const foreignUsers = await db
+    .collection("user")
+    .find({ email: { $nin: demoEmails } })
+    .toArray();
+  const foreignIds = foreignUsers.map((u) => u._id);
+  const [foreignAccounts, foreignSessions] = await Promise.all([
+    db.collection("account").find({ userId: { $in: foreignIds } }).toArray(),
+    db.collection("session").find({ userId: { $in: foreignIds } }).toArray(),
+  ]);
 
   /* 1. Wipe all business data (keep BetterAuth `jwks` signing keys). */
   for (const name of DEMO_COLLECTIONS) {
@@ -1488,6 +1504,82 @@ export async function seedDemoData(): Promise<DemoSeedSummary> {
     true,
   );
 
+  /* 9b. Buyer ↔ seller chat threads (optional real-time messaging demo). */
+  const messageDocs: Record<string, unknown>[] = [];
+  const CHAT_MESSAGES: {
+    listing: "canon" | "headphones";
+    buyer: UserKey;
+    sender: UserKey;
+    text: string;
+    daysAgo: number;
+    /** Set when the other participant has read it; omit for unread demo. */
+    readAtDaysAgo?: number;
+  }[] = [
+    {
+      listing: "canon",
+      buyer: "nusrat",
+      sender: "nusrat",
+      text: "Hi! Is the Canon EOS 200D still available?",
+      daysAgo: 3,
+      readAtDaysAgo: 2.9,
+    },
+    {
+      listing: "canon",
+      buyer: "nusrat",
+      sender: "seller",
+      text: "Yes, it is! Comes with the kit lens, charger and the original box.",
+      daysAgo: 2.8,
+      readAtDaysAgo: 2.4,
+    },
+    {
+      listing: "canon",
+      buyer: "nusrat",
+      sender: "nusrat",
+      text: "Great. Would you take Tk 23,000 if I pick it up today?",
+      daysAgo: 1.2,
+      readAtDaysAgo: 1.1,
+    },
+    {
+      listing: "canon",
+      buyer: "nusrat",
+      sender: "seller",
+      text: "I can do 23,500 with the camera bag included. Meet at Dhanmondi?",
+      daysAgo: 1,
+      // Left unread so the demo account shows a badge.
+    },
+    {
+      listing: "headphones",
+      buyer: "buyer",
+      sender: "buyer",
+      text: "Hello, does the noise cancelling still work well?",
+      daysAgo: 4,
+      readAtDaysAgo: 3.8,
+    },
+    {
+      listing: "headphones",
+      buyer: "buyer",
+      sender: "seller",
+      text: "Works perfectly — tested it last week. Battery still holds the full 30 hours.",
+      daysAgo: 3.7,
+      readAtDaysAgo: 3.5,
+    },
+  ];
+  for (const m of CHAT_MESSAGES) {
+    const listing = listingInfo[m.listing];
+    const createdAt = daysAgo(m.daysAgo);
+    messageDocs.push({
+      _id: new Types.ObjectId(),
+      listingId: listing._id,
+      buyerId: userIds[m.buyer],
+      sellerId: listing.sellerId,
+      senderId: userIds[m.sender],
+      text: m.text,
+      readAt: m.readAtDaysAgo !== undefined ? daysAgo(m.readAtDaysAgo) : null,
+      createdAt,
+      updatedAt: createdAt,
+    });
+  }
+
   /* 10. Insert everything. */
   await db.collection("user").insertMany(userDocs);
   await db.collection("account").insertMany(accountDocs);
@@ -1498,6 +1590,15 @@ export async function seedDemoData(): Promise<DemoSeedSummary> {
   await db.collection("reviews").insertMany(reviewDocs);
   await db.collection("sellerapplications").insertMany(applicationDocs);
   await db.collection("notifications").insertMany(notificationDocs);
+  await db.collection("messages").insertMany(messageDocs);
+
+  /* Re-add the personal (non-demo) accounts captured before the wipe. */
+  if (foreignUsers.length > 0) {
+    await db.collection("user").insertMany(foreignUsers);
+    if (foreignAccounts.length > 0) await db.collection("account").insertMany(foreignAccounts);
+    if (foreignSessions.length > 0) await db.collection("session").insertMany(foreignSessions);
+    console.log(`   (kept ${foreignUsers.length} non-demo account(s) intact)`);
+  }
 
   return {
     users: userDocs.length,
@@ -1508,6 +1609,7 @@ export async function seedDemoData(): Promise<DemoSeedSummary> {
     reviews: reviewDocs.length,
     sellerApplications: applicationDocs.length,
     notifications: notificationDocs.length,
+    messages: messageDocs.length,
   };
 }
 
@@ -1523,6 +1625,7 @@ export async function runDemoSeed(): Promise<DemoSeedSummary> {
     console.log(`   listings: ${summary.listings} (${approved} public, ${LISTINGS.filter((l) => l.status === "sold").length} sold, ${LISTINGS.filter((l) => l.status === "pending").length} pending, ${LISTINGS.filter((l) => l.status === "rejected").length} rejected)`);
     console.log(`   orders: ${summary.orders}, payments: ${summary.payments}, reviews: ${summary.reviews}`);
     console.log(`   seller applications: ${summary.sellerApplications}, notifications: ${summary.notifications}`);
+    console.log(`   chat messages: ${summary.messages} (2 demo conversations)`);
     console.log("\n   Main logins (see README for all):");
     console.log("   • admin@bechedaw.com  / Admin@1234");
     console.log("   • seller@bechedaw.com / Seller@1234");
